@@ -61,6 +61,7 @@
   <p class="help">🎮 R2/L2 en direct · joystick = régulateur · ✕ klaxon · ○ stop · L1/R1 couleur</p>
   <div class="row" style="justify-content:center">
     <button id="cpStop" class="primary big" tabindex="-1">■ Stop</button>
+    <button id="cpFs" class="big" tabindex="-1" hidden>⛶ Plein écran</button>
     <button id="cpExit" class="big" tabindex="-1">Quitter le mode manette</button>
   </div>
 </div>
@@ -74,8 +75,11 @@
     </div>
     <p class="small">Allume le train juste avant : il n'est connectable que pendant que sa lumière clignote en blanc (environ 30 secondes).</p>
     <p id="pad" class="small">Manette : non détectée. Appuie sur un bouton de la manette pour la réveiller.</p>
-    <button id="padModeBtn">🎮 Mode manette</button>
-    <p class="small">Sur iPad, le mode manette empêche l'iPad d'utiliser la manette pour faire défiler ou cliquer dans la page. Il s'active tout seul quand une manette est détectée sur une tablette.</p>
+    <div class="row">
+      <button id="padModeBtn">🎮 Mode manette</button>
+      <button id="fsBtn" hidden>⛶ Plein écran</button>
+    </div>
+    <p class="small"><strong>Sur iPad : mets la page en plein écran.</strong> C'est ce qui empêche le mieux l'iPad d'utiliser la manette pour naviguer dans la page. Le mode manette s'active aussi tout seul quand une manette est détectée sur une tablette.</p>
   </section>
 
   <section>
@@ -485,6 +489,18 @@ document.addEventListener('focusin', e => { if (padMode && e.target.blur) e.targ
 $('padModeBtn').onclick = () => { padModeAuto = true; setPadMode(true); };
 $('cpExit').onclick = () => { padModeAuto = false; setPadMode(false); };
 $('cpStop').onclick = () => stopAll();
+
+// Plein écran (si le navigateur le permet) : sur iPad, c'est la meilleure protection contre la navigation à la manette
+const fsEl = document.documentElement;
+const fsRequest = fsEl.requestFullscreen || fsEl.webkitRequestFullscreen;
+const fsActive = () => document.fullscreenElement || document.webkitFullscreenElement;
+function goFullscreen() {
+  if (fsActive()) return;
+  try { const r = fsRequest.call(fsEl); if (r && r.catch) r.catch(() => {}); } catch (e) {}
+}
+if (fsRequest) { $('fsBtn').hidden = false; $('cpFs').hidden = false; }
+$('fsBtn').onclick = goFullscreen;
+$('cpFs').onclick = goFullscreen;
 document.addEventListener('visibilitychange', () => { if (document.hidden) stopAll(); });
 setColor(colorIndex);
 
