@@ -1,0 +1,466 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Train Duplo</title>
+<style>
+  :root {
+    --bg: #fdf7ee; --card: #ffffff; --text: #2b2420; --muted: #7a6e66;
+    --accent: #e3000b; --accent-text: #fff; --line: #eadfd2; --ok: #2e9e4f; --warn: #c2410c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #1c1917; --card: #292524; --text: #f5f0ea; --muted: #a8a29e;
+            --line: #3f3a36; --accent: #ff3b30; --warn: #fb923c; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 2rem; margin: 0 0 16px; }
+  h2 { font-size: 1.1rem; margin: 0 0 12px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+            padding: 16px; margin-bottom: 16px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  button { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--text);
+           border-radius: 12px; padding: 12px 16px; cursor: pointer; min-height: 48px; }
+  button:hover { border-color: var(--muted); }
+  button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
+  button.big { font-size: 1.2rem; padding: 14px 22px; }
+  .status { color: var(--muted); }
+  .status.on { color: var(--ok); font-weight: 600; }
+  .status.warn { color: var(--warn); font-weight: 600; }
+  input[type=range] { width: 100%; height: 36px; accent-color: var(--accent); }
+  .speed-num { font-size: 2.4rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .colors button { width: 52px; height: 52px; padding: 0; border-radius: 50%; border: 3px solid var(--line); }
+  .colors button.sel { border-color: var(--text); }
+  .small { font-size: .9rem; color: var(--muted); }
+  table { border-collapse: collapse; width: 100%; font-size: .95rem; }
+  td { padding: 6px 4px; border-bottom: 1px solid var(--line); }
+  td:first-child { font-weight: 600; white-space: nowrap; padding-right: 12px; }
+  pre { white-space: pre-wrap; margin: 0; font-size: .85rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>🚂 Train Duplo</h1>
+
+  <section>
+    <div class="row">
+      <button id="connect" class="primary big">Connecter le train</button>
+      <span id="status" class="status">Déconnecté</span>
+    </div>
+    <p class="small">Allume le train juste avant : il n'est connectable que pendant que sa lumière clignote en blanc (environ 30 secondes).</p>
+    <p id="pad" class="small">Manette : non détectée. Appuie sur un bouton de la manette pour la réveiller.</p>
+  </section>
+
+  <section>
+    <h2>Vitesse</h2>
+    <div class="row" style="justify-content:space-between">
+      <span class="speed-num"><span id="speedVal">0</span> %</span>
+      <button id="stop" class="primary big">■ Stop</button>
+    </div>
+    <input type="range" id="speed" min="-60" max="60" value="0" aria-label="Vitesse">
+    <div class="row small" style="justify-content:space-between"><span>◀ Arrière</span><span>Avant ▶</span></div>
+    <p class="small">En dessous d'environ 25 %, le moteur n'a pas assez de force pour démarrer.</p>
+    <p class="small" style="margin-bottom:4px">Vitesse maximum : <strong id="maxVal">60</strong> %</p>
+    <input type="range" id="max" min="30" max="100" value="60" aria-label="Vitesse maximum">
+    <label class="small"><input type="checkbox" id="invert"> Inverser le sens (si le train part à l'envers)</label><br>
+    <label class="small"><input type="checkbox" id="priority"> Priorité à la manette (le train ignore les briques d'action sur les rails)</label>
+  </section>
+
+  <section>
+    <h2>Sons</h2>
+    <div class="row" id="sounds">
+      <button data-sound="9">📯 Klaxon</button>
+      <button data-sound="5">🚉 Départ</button>
+      <button data-sound="10">💨 Vapeur</button>
+      <button data-sound="7">💧 Eau</button>
+      <button data-sound="3">🛑 Frein</button>
+    </div>
+    <p id="soundNote" class="small" hidden>Sur le train 2025, Lego ne permet de déclencher que le klaxon à distance. Les autres sons sont joués par le train lui-même quand il passe sur les briques d'action.</p>
+  </section>
+
+  <section>
+    <h2>Lumière</h2>
+    <div class="row colors" id="colors"></div>
+  </section>
+
+
+  <section>
+    <h2>Commandes de la manette PS5</h2>
+    <table>
+      <tr><td>R2</td><td>Avancer (plus tu appuies, plus ça va vite)</td></tr>
+      <tr><td>L2</td><td>Reculer</td></tr>
+      <tr><td>Joystick gauche</td><td>Avant / arrière (si tu préfères le stick)</td></tr>
+      <tr><td>Croix ✕</td><td>Klaxon</td></tr>
+      <tr><td>Rond ○</td><td>Frein + stop</td></tr>
+      <tr><td>Carré □</td><td>Eau (anciens trains seulement)</td></tr>
+      <tr><td>Triangle △</td><td>Vapeur (anciens trains seulement)</td></tr>
+      <tr><td>Flèche haut</td><td>Son de départ (anciens trains seulement)</td></tr>
+      <tr><td>L1 / R1</td><td>Couleur précédente / suivante</td></tr>
+    </table>
+    <p class="small">Quand on relâche la gâchette, le train s'arrête. Il s'arrête aussi si la manette se déconnecte ou si tu changes d'onglet.</p>
+  </section>
+
+  <section>
+    <h2>Infos techniques</h2>
+    <p class="small">Si quelque chose ne marche pas, copie ce bloc et envoie-le-moi.</p>
+    <pre id="info">Pas encore connecté.</pre>
+  </section>
+</main>
+
+<script>
+// Protocole Bluetooth officiel LEGO (LWP3)
+const SERVICE = '00001623-1212-efde-1623-785feabcd123';
+const CHARAC  = '00001624-1212-efde-1623-785feabcd123';
+
+// Types d'appareils internes du train (selon node-poweredup)
+const TYPES = {
+  0x29: 'moteur', 0x2a: 'haut-parleur', 0x2b: 'capteur couleur',
+  0x2c: 'compteur de vitesse', 0x17: 'lumière', 0x14: 'tension', 0x15: 'courant',
+};
+const T_MOTOR = 0x29, T_SPEAKER = 0x2a, T_LED = 0x17;
+// Train 2025 (sets 10427 / 10428) : la lumière et le klaxon passent par le port « EVENTS »
+const T_EVENTS_2025 = 0x5a;
+TYPES[0x5a] = 'événements : lumière + klaxon (train 2025)';
+TYPES[0x5b] = 'lecteur de briques d\'action (train 2025)';
+let gen2025 = false;
+
+const COLORS_2025 = [
+  { id: 0x00, css: '#222',    name: 'Éteint' },
+  { id: 0x01, css: '#ffffff', name: 'Blanc' },
+  { id: 0x07, css: '#2fb84f', name: 'Vert' },
+  { id: 0x08, css: '#ffd400', name: 'Jaune' },
+  { id: 0x09, css: '#6ec6ff', name: 'Bleu clair' },
+  { id: 0x0f, css: '#1e3a8a', name: 'Bleu foncé' },
+  { id: 0x0a, css: '#9b59d0', name: 'Violet' },
+  { id: 0x0e, css: '#d65db1', name: 'Violet-rose' },
+  { id: 0x0b, css: '#ffb3d1', name: 'Rose clair' },
+  { id: 0x0d, css: '#ff4d6d', name: 'Rouge-rose' },
+  { id: 0x0c, css: '#e3000b', name: 'Rouge' },
+];
+
+const COLORS = [
+  { id: 0,  css: '#222',    name: 'Éteint' },
+  { id: 1,  css: '#ff7eb6', name: 'Rose' },
+  { id: 2,  css: '#9b59d0', name: 'Violet' },
+  { id: 3,  css: '#1e5bd8', name: 'Bleu' },
+  { id: 4,  css: '#6ec6ff', name: 'Bleu clair' },
+  { id: 5,  css: '#22d3c5', name: 'Cyan' },
+  { id: 6,  css: '#2fb84f', name: 'Vert' },
+  { id: 7,  css: '#ffd400', name: 'Jaune' },
+  { id: 8,  css: '#ff8a00', name: 'Orange' },
+  { id: 9,  css: '#e3000b', name: 'Rouge' },
+  { id: 10, css: '#ffffff', name: 'Blanc' },
+];
+
+const $ = id => document.getElementById(id);
+const hex = a => [...a].map(b => b.toString(16).padStart(2, '0')).join(' ');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+let device = null, ch = null, queue = Promise.resolve();
+let current = 0, lastSent = null, speedBusy = false, colorIndex = 10;
+
+// État du diagnostic
+let byType = {}, attached = [], hubInfo = {}, accepted = 0, errors = {}, unknown = [], writeErrors = {};
+
+// ---------- Diagnostic ----------
+function decodeVersion(v) {
+  const major = (v >>> 28) & 0x7, minor = (v >>> 24) & 0xf;
+  const bug = ((v >>> 16) & 0xff).toString(16).padStart(2, '0');
+  const build = (v & 0xffff).toString(16).padStart(4, '0');
+  return `${major}.${minor}.${bug}.${build}`;
+}
+
+function renderInfo() {
+  const lines = [];
+  lines.push('Appareil : ' + (device ? (device.name || '?') : '-'));
+  if (hubInfo.fw) lines.push('Firmware : ' + hubInfo.fw);
+  if (hubInfo.hw) lines.push('Matériel : ' + hubInfo.hw);
+  if (hubInfo.battery !== undefined) lines.push('Piles : ' + hubInfo.battery + ' %');
+  lines.push('');
+  lines.push('Prises détectées :');
+  if (!attached.length) lines.push('  (aucune pour l\'instant)');
+  attached.forEach(a => lines.push(`  prise 0x${a.port.toString(16).padStart(2, '0')} → type 0x${a.type.toString(16).padStart(2, '0')} (${TYPES[a.type] || 'inconnu'})`));
+  lines.push('');
+  lines.push('Commandes acceptées : ' + accepted);
+  const errs = Object.entries(errors);
+  if (errs.length) {
+    lines.push('Erreurs du train :');
+    errs.forEach(([k, n]) => lines.push(`  ${k} ×${n}`));
+  }
+  const werrs = Object.entries(writeErrors);
+  if (werrs.length) {
+    lines.push('Erreurs d\'envoi :');
+    werrs.forEach(([k, n]) => lines.push(`  ${k} ×${n}`));
+  }
+  if (unknown.length) {
+    lines.push('Autres messages reçus :');
+    unknown.slice(-8).forEach(m => lines.push('  ' + m));
+  }
+  $('info').textContent = lines.join('\n');
+}
+
+const ERR_NAMES = { 1: 'ACK', 2: 'MACK', 3: 'tampon plein', 4: 'délai dépassé', 5: 'commande non reconnue', 6: 'utilisation invalide', 7: 'surintensité', 8: 'erreur interne' };
+
+function onNotify(event) {
+  const v = new Uint8Array(event.target.value.buffer);
+  const type = v[2];
+  if (type === 0x04) {                       // prise branchée / débranchée
+    const port = v[3], ev = v[4];
+    if (ev === 0x01 || ev === 0x02) {
+      const t = v[5] | (v[6] << 8);
+      attached = attached.filter(a => a.port !== port);
+      attached.push({ port, type: t });
+      byType[t] = port;
+    } else if (ev === 0x00) {
+      attached = attached.filter(a => a.port !== port);
+    }
+  } else if (type === 0x01) {                // propriété du hub
+    const dv = new DataView(v.buffer);
+    if (v[3] === 0x03 && v.length >= 9) hubInfo.fw = decodeVersion(dv.getInt32(5, true));
+    else if (v[3] === 0x04 && v.length >= 9) hubInfo.hw = decodeVersion(dv.getInt32(5, true));
+    else if (v[3] === 0x06) hubInfo.battery = v[5];
+  } else if (type === 0x82) {                // retour de commande moteur/son/lumière
+    accepted++;
+  } else if (type === 0x05) {                // erreur
+    const key = `commande 0x${v[3].toString(16)} : ${ERR_NAMES[v[4]] || 'code ' + v[4]}`;
+    errors[key] = (errors[key] || 0) + 1;
+  } else if (type !== 0x45 && type !== 0x47) {
+    unknown.push(hex(v));
+    if (unknown.length > 50) unknown.shift();
+  }
+  renderInfo();
+}
+
+// ---------- Bluetooth ----------
+function send(bytes) {
+  if (!ch) return Promise.resolve();
+  const msg = new Uint8Array([bytes.length + 2, 0x00, ...bytes]);
+  queue = queue.then(async () => {
+    try {
+      if (ch.writeValueWithoutResponse) await ch.writeValueWithoutResponse(msg);
+      else await ch.writeValue(msg);
+    } catch (e) {
+      try { await ch.writeValueWithResponse(msg); }
+      catch (e2) { writeErrors[e2.message] = (writeErrors[e2.message] || 0) + 1; renderInfo(); }
+    }
+  });
+  return queue;
+}
+
+async function connect() {
+  if (!navigator.bluetooth) {
+    setStatus('Ce navigateur ne gère pas le Bluetooth. Ouvre cette page dans Google Chrome.', 'warn');
+    return;
+  }
+  byType = {}; attached = []; hubInfo = {}; accepted = 0; errors = {}; unknown = []; writeErrors = {};
+  try {
+    setStatus('Recherche…');
+    device = await navigator.bluetooth.requestDevice({ filters: [{ services: [SERVICE] }] });
+    device.addEventListener('gattserverdisconnected', onDisconnected);
+    setStatus('Connexion…');
+    const server = await device.gatt.connect();
+    const service = await server.getPrimaryService(SERVICE);
+    ch = await service.getCharacteristic(CHARAC);
+    ch.addEventListener('characteristicvaluechanged', onNotify);
+    await ch.startNotifications();
+    queue = Promise.resolve(); lastSent = null;
+    renderInfo();
+
+    // Même séquence de démarrage que la bibliothèque node-poweredup
+    send([0x01, 0x02, 0x02]);   // bouton
+    send([0x01, 0x03, 0x05]);   // version firmware
+    send([0x01, 0x04, 0x05]);   // version matériel
+    send([0x01, 0x05, 0x02]);   // signal
+    send([0x01, 0x06, 0x02]);   // piles
+    send([0x01, 0x0d, 0x05]);   // adresse
+
+    // Attend que le train annonce ses prises internes
+    setStatus('Le train présente ses éléments…');
+    for (let i = 0; i < 30 && byType[T_MOTOR] === undefined; i++) await sleep(100);
+    await sleep(300);
+
+    if (byType[T_MOTOR] === undefined) {
+      setStatus('Connecté, mais le moteur n\'a pas été trouvé. Envoie-moi le bloc « Infos techniques ».', 'warn');
+    } else {
+      setStatus('Connecté : ' + (device.name || 'train'), 'on');
+    }
+    $('connect').textContent = 'Déconnecter';
+
+    gen2025 = byType[T_EVENTS_2025] !== undefined;
+    if (gen2025) {
+      colorIndex = 1; // blanc
+    } else {
+      // Anciens trains : prépare la lumière (mode couleur) et le haut-parleur (mode son)
+      if (byType[T_LED] !== undefined) send([0x41, byType[T_LED], 0x00, 1, 0, 0, 0, 0x01]);
+      if (byType[T_SPEAKER] !== undefined) send([0x41, byType[T_SPEAKER], 0x01, 1, 0, 0, 0, 0x01]);
+      colorIndex = 10;
+    }
+    renderControls();
+    setColor(colorIndex);
+    setSpeed(0);
+  } catch (e) {
+    setStatus('Connexion impossible : ' + e.message, 'warn');
+  }
+}
+
+function disconnect() {
+  setSpeed(0);
+  setTimeout(() => { if (device && device.gatt.connected) device.gatt.disconnect(); }, 200);
+}
+
+function onDisconnected() {
+  ch = null;
+  setStatus('Déconnecté');
+  $('connect').textContent = 'Connecter le train';
+}
+
+function setStatus(text, kind = '') {
+  $('status').textContent = text;
+  $('status').className = 'status' + (kind ? ' ' + kind : '');
+}
+
+// ---------- Vitesse ----------
+const MIN_POWER = 25;
+function maxSpeed() { return +$('max').value; }
+
+function setSpeed(v) {
+  const m = maxSpeed();
+  v = Math.round(Math.max(-m, Math.min(m, v)));
+  current = v;
+  $('speedVal').textContent = v;
+  $('speed').value = v;
+  pushSpeed();
+}
+
+// La manette donne une valeur de -1 à 1 : on la ramène entre le seuil de démarrage et le maximum
+function padToPower(f) {
+  if (Math.abs(f) < 0.03) return 0;
+  return Math.sign(f) * (MIN_POWER + Math.abs(f) * (maxSpeed() - MIN_POWER));
+}
+
+async function pushSpeed() {
+  if (speedBusy || !ch || byType[T_MOTOR] === undefined) return;
+  speedBusy = true;
+  while (ch && lastSent !== current) {
+    const v = current;
+    const out = $('invert').checked ? -v : v;
+    await send([0x81, byType[T_MOTOR], 0x11, 0x51, 0x00, out & 0xff]);
+    lastSent = v;
+    await sleep(40); // évite de saturer le train
+  }
+  speedBusy = false;
+}
+
+// Renvoie la vitesse régulièrement : le train reprend après une brique d'action,
+// et en mode « priorité » (20 fois par seconde) les briques n'ont plus d'effet.
+let lastResend = 0;
+setInterval(() => {
+  if (!ch || byType[T_MOTOR] === undefined || current === 0 || speedBusy) return;
+  const now = performance.now();
+  const every = $('priority').checked ? 50 : 400;
+  if (now - lastResend < every) return;
+  lastResend = now;
+  const out = $('invert').checked ? -current : current;
+  send([0x81, byType[T_MOTOR], 0x11, 0x51, 0x00, out & 0xff]);
+}, 50);
+
+// ---------- Sons et lumière ----------
+function palette() { return gen2025 ? COLORS_2025 : COLORS; }
+
+function playSound(id) {
+  if (gen2025) {
+    // Le train 2025 n'accepte que le klaxon
+    if (id === 9) send([0x81, byType[T_EVENTS_2025], 0x11, 0x51, 0x01, 0x07, 0x01, 0x00, 0x00]);
+    return;
+  }
+  if (byType[T_SPEAKER] === undefined) return;
+  send([0x81, byType[T_SPEAKER], 0x11, 0x51, 0x01, id]);
+}
+
+function setColor(index) {
+  const pal = palette();
+  colorIndex = (index + pal.length) % pal.length;
+  document.querySelectorAll('#colors button').forEach((b, i) => b.classList.toggle('sel', i === colorIndex));
+  if (gen2025) {
+    send([0x81, byType[T_EVENTS_2025], 0x11, 0x51, 0x01, 0x04, 0x01, pal[colorIndex].id, 0x00]);
+    return;
+  }
+  if (byType[T_LED] === undefined) return;
+  send([0x81, byType[T_LED], 0x11, 0x51, 0x00, pal[colorIndex].id]);
+}
+
+// ---------- Interface ----------
+function renderControls() {
+  $('colors').innerHTML = '';
+  palette().forEach((c, i) => {
+    const b = document.createElement('button');
+    b.style.background = c.css; b.title = c.name; b.setAttribute('aria-label', c.name);
+    b.onclick = () => setColor(i);
+    $('colors').appendChild(b);
+  });
+  document.querySelectorAll('#sounds button').forEach(b => {
+    b.hidden = gen2025 && b.dataset.sound !== '9';
+  });
+  $('soundNote').hidden = !gen2025;
+}
+renderControls();
+document.querySelectorAll('#sounds button').forEach(b => b.onclick = () => playSound(+b.dataset.sound));
+$('connect').onclick = () => (ch ? disconnect() : connect());
+$('stop').onclick = () => setSpeed(0);
+$('speed').oninput = e => setSpeed(+e.target.value);
+$('max').oninput = e => {
+  $('maxVal').textContent = e.target.value;
+  $('speed').min = -e.target.value; $('speed').max = e.target.value;
+  setSpeed(current);
+};
+$('invert').onchange = () => { lastSent = null; pushSpeed(); };
+document.addEventListener('keydown', e => { if (e.code === 'Space' || e.key === 'Escape') { e.preventDefault(); setSpeed(0); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) setSpeed(0); });
+setColor(colorIndex);
+
+// Efface les sons perso enregistrés par une ancienne version de cette page
+try { indexedDB.deleteDatabase('train-duplo'); } catch (e) {}
+
+// ---------- Manette PS5 ----------
+let prev = [], padWasDriving = false;
+
+window.addEventListener('gamepadconnected', e => { $('pad').textContent = 'Manette connectée : ' + e.gamepad.id; });
+window.addEventListener('gamepaddisconnected', () => {
+  $('pad').textContent = 'Manette déconnectée.';
+  setSpeed(0);
+});
+
+function pressed(gp, i) { const b = gp.buttons[i]; return !!b && b.pressed && !prev[i]; }
+
+function loop() {
+  const gp = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean);
+  if (gp) {
+    const r2 = gp.buttons[7] ? gp.buttons[7].value : 0;
+    const l2 = gp.buttons[6] ? gp.buttons[6].value : 0;
+    let stick = -(gp.axes[1] || 0);
+    if (Math.abs(stick) < 0.15) stick = 0;
+    let drive = r2 - l2;
+    if (Math.abs(drive) < 0.05) drive = stick;
+
+    if (drive !== 0 || padWasDriving) setSpeed(padToPower(drive));
+    padWasDriving = drive !== 0;
+
+    if (pressed(gp, 0)) playSound(9);                    // Croix : klaxon
+    if (pressed(gp, 1)) { setSpeed(0); playSound(3); }   // Rond : frein
+    if (pressed(gp, 2)) playSound(7);                    // Carré : eau
+    if (pressed(gp, 3)) playSound(10);                   // Triangle : vapeur
+    if (pressed(gp, 12)) playSound(5);                   // Flèche haut : départ
+    if (pressed(gp, 4)) setColor(colorIndex - 1);        // L1
+    if (pressed(gp, 5)) setColor(colorIndex + 1);        // R1
+
+    prev = gp.buttons.map(b => b.pressed);
+  }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
