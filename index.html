@@ -56,8 +56,9 @@
 <div id="cockpit" aria-live="polite">
   <div id="cpStatus" class="status">Déconnecté</div>
   <div class="big-speed"><span id="cpSpeed">0</span>&nbsp;%</div>
+  <div id="cpMode" class="help" style="font-size:1.2rem">Arrêt</div>
   <div id="cpLight" class="light" title="Lumière"></div>
-  <p class="help">🎮 R2 avancer · L2 reculer · joystick gauche · ✕ klaxon · ○ stop · L1/R1 couleur</p>
+  <p class="help">🎮 R2/L2 en direct · joystick = régulateur · ✕ klaxon · ○ stop · L1/R1 couleur</p>
   <div class="row" style="justify-content:center">
     <button id="cpStop" class="primary big" tabindex="-1">■ Stop</button>
     <button id="cpExit" class="big" tabindex="-1">Quitter le mode manette</button>
@@ -83,6 +84,7 @@
       <span class="speed-num"><span id="speedVal">0</span> %</span>
       <button id="stop" class="primary big">■ Stop</button>
     </div>
+    <p id="driveMode" class="small" style="margin:0 0 6px">Arrêt</p>
     <input type="range" id="speed" min="-60" max="60" value="0" aria-label="Vitesse">
     <div class="row small" style="justify-content:space-between"><span>◀ Arrière</span><span>Avant ▶</span></div>
     <p class="small">En dessous d'environ 25 %, le moteur n'a pas assez de force pour démarrer.</p>
@@ -113,17 +115,17 @@
   <section>
     <h2>Commandes de la manette PS5</h2>
     <table>
-      <tr><td>R2</td><td>Avancer (plus tu appuies, plus ça va vite)</td></tr>
-      <tr><td>L2</td><td>Reculer</td></tr>
-      <tr><td>Joystick gauche</td><td>Avant / arrière (si tu préfères le stick)</td></tr>
+      <tr><td>R2 / L2</td><td>Conduite en direct : avancer / reculer selon la pression, le train s'arrête dès qu'on relâche</td></tr>
+      <tr><td>Joystick gauche</td><td>Régulateur : pousse jusqu'à la vitesse voulue (avant ou arrière) puis relâche, le train la garde. Repousse pour changer de vitesse</td></tr>
+      <tr><td>Clic joystick gauche</td><td>Coupe le régulateur (arrêt)</td></tr>
       <tr><td>Croix ✕</td><td>Klaxon</td></tr>
-      <tr><td>Rond ○</td><td>Frein + stop</td></tr>
+      <tr><td>Rond ○</td><td>Frein + stop (coupe aussi le régulateur)</td></tr>
       <tr><td>Carré □</td><td>Eau (anciens trains seulement)</td></tr>
       <tr><td>Triangle △</td><td>Vapeur (anciens trains seulement)</td></tr>
       <tr><td>Flèche haut</td><td>Son de départ (anciens trains seulement)</td></tr>
       <tr><td>L1 / R1</td><td>Couleur précédente / suivante</td></tr>
     </table>
-    <p class="small">Quand on relâche la gâchette, le train s'arrête. Il s'arrête aussi si la manette se déconnecte ou si tu changes d'onglet.</p>
+    <p class="small">Appuyer sur une gâchette reprend toujours la main sur le régulateur. Le train s'arrête aussi si la manette se déconnecte ou si tu changes d'onglet.</p>
   </section>
 
   <section>
@@ -436,7 +438,7 @@ function renderControls() {
 renderControls();
 document.querySelectorAll('#sounds button').forEach(b => b.onclick = () => playSound(+b.dataset.sound));
 $('connect').onclick = () => (ch ? disconnect() : connect());
-$('stop').onclick = () => setSpeed(0);
+$('stop').onclick = () => stopAll();
 $('speed').oninput = e => setSpeed(+e.target.value);
 $('max').oninput = e => {
   $('maxVal').textContent = e.target.value;
@@ -482,15 +484,30 @@ document.addEventListener('focusin', e => { if (padMode && e.target.blur) e.targ
 
 $('padModeBtn').onclick = () => { padModeAuto = true; setPadMode(true); };
 $('cpExit').onclick = () => { padModeAuto = false; setPadMode(false); };
-$('cpStop').onclick = () => setSpeed(0);
-document.addEventListener('visibilitychange', () => { if (document.hidden) setSpeed(0); });
+$('cpStop').onclick = () => stopAll();
+document.addEventListener('visibilitychange', () => { if (document.hidden) stopAll(); });
 setColor(colorIndex);
 
 // Efface les sons perso enregistrés par une ancienne version de cette page
 try { indexedDB.deleteDatabase('train-duplo'); } catch (e) {}
 
 // ---------- Manette PS5 ----------
-let prev = [], padWasDriving = false;
+let prev = [];
+let cruise = 0, trigActive = false, stickActive = false, stickHist = [];
+
+function stopAll() {
+  cruise = 0; stickActive = false; stickHist = [];
+  setSpeed(0); setDriveMode('stop');
+}
+
+function setDriveMode(mode) {
+  const txt = mode === 'trig' ? '🎮 Gâchette : conduite en direct'
+            : mode === 'stick' ? '🕹️ Joystick : relâche pour garder la vitesse'
+            : mode === 'cruise' ? `🔒 Régulateur : ${current} % (○ ou clic du joystick pour arrêter)`
+            : 'Arrêt';
+  $('cpMode').textContent = txt;
+  $('driveMode').textContent = txt;
+}
 
 const isTablet = navigator.maxTouchPoints > 1;
 window.addEventListener('gamepadconnected', e => {
@@ -499,7 +516,7 @@ window.addEventListener('gamepadconnected', e => {
 });
 window.addEventListener('gamepaddisconnected', () => {
   $('pad').textContent = 'Manette déconnectée.';
-  setSpeed(0);
+  stopAll();
 });
 
 function pressed(gp, i) { const b = gp.buttons[i]; return !!b && b.pressed && !prev[i]; }
@@ -511,14 +528,36 @@ function loop() {
     const l2 = gp.buttons[6] ? gp.buttons[6].value : 0;
     let stick = -(gp.axes[1] || 0);
     if (Math.abs(stick) < 0.15) stick = 0;
-    let drive = r2 - l2;
-    if (Math.abs(drive) < 0.05) drive = stick;
+    const trig = r2 - l2;
+    const now = performance.now();
 
-    if (drive !== 0 || padWasDriving) setSpeed(padToPower(drive));
-    padWasDriving = drive !== 0;
+    if (Math.abs(trig) >= 0.05) {
+      // Gâchettes : conduite en direct, le train suit la pression
+      trigActive = true; stickActive = false; stickHist = []; cruise = 0;
+      setSpeed(padToPower(trig)); setDriveMode('trig');
+    } else if (trigActive) {
+      // Gâchette relâchée : arrêt
+      trigActive = false; stopAll();
+    } else if (stick !== 0) {
+      // Joystick poussé : le train suit le joystick…
+      stickActive = true;
+      stickHist.push({ t: now, v: stick });
+      while (stickHist.length && now - stickHist[0].t > 600) stickHist.shift();
+      setSpeed(padToPower(stick)); setDriveMode('stick');
+    } else if (stickActive) {
+      // …et au relâché, il garde la vitesse atteinte (régulateur).
+      // On prend la position d'il y a ~150 ms, avant que le ressort ne ramène le joystick au centre.
+      stickActive = false;
+      let held = stickHist.length ? stickHist[0].v : 0;
+      for (const h of stickHist) if (h.t <= now - 150) held = h.v;
+      stickHist = [];
+      cruise = held;
+      setSpeed(padToPower(cruise)); setDriveMode(cruise ? 'cruise' : 'stop');
+    }
 
     if (pressed(gp, 0)) playSound(9);                    // Croix : klaxon
-    if (pressed(gp, 1)) { setSpeed(0); playSound(3); }   // Rond : frein
+    if (pressed(gp, 1)) { stopAll(); playSound(3); }     // Rond : frein, coupe aussi le régulateur
+    if (pressed(gp, 10)) stopAll();                      // Clic du joystick gauche : coupe le régulateur
     if (pressed(gp, 2)) playSound(7);                    // Carré : eau
     if (pressed(gp, 3)) playSound(10);                   // Triangle : vapeur
     if (pressed(gp, 12)) playSound(5);                   // Flèche haut : départ
