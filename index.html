@@ -42,6 +42,12 @@
   #tagBody input { font: inherit; width: 100%; min-width: 0; padding: 6px 8px; border-radius: 8px;
                    border: 1px solid var(--line); background: var(--bg); color: var(--text); }
   .flash { animation: flash 1s ease-out; }
+  .rule { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .rule input, .rule select { font: inherit; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line);
+                              background: var(--bg); color: var(--text); min-height: 44px; }
+  .rule .code { width: 110px; }
+  .rule .num { width: 90px; }
+  .rule button { padding: 8px 12px; min-height: 44px; }
   @keyframes flash { from { background: #ffd40066; } to { background: transparent; } }
 
   /* Mode manette : écran fixe, sans défilement ni boutons navigables */
@@ -132,6 +138,18 @@
       <tbody id="tagBody"><tr><td colspan="4" class="small">Aucune brique lue pour l'instant.</td></tr></tbody>
     </table>
     <div class="row" style="margin-top:10px"><button id="tagClear">Effacer la liste</button></div>
+  </section>
+
+  <section>
+    <h2>Mes actions sur les briques</h2>
+    <label class="small"><input type="checkbox" id="rulesOn" checked> Activer mes actions</label>
+    <p class="small">Quand le train passe sur une brique, la page exécute les actions de ce code, dans l'ordre. Plusieurs lignes peuvent avoir le même code. Le train fait toujours aussi ses propres actions Lego (sons, arrêts) : coche « Priorité à la manette » si tu ne veux plus que les briques Lego arrêtent le train.</p>
+    <div id="rules"></div>
+    <datalist id="codeList"></datalist>
+    <div class="row" style="margin-top:10px">
+      <button id="ruleAdd">+ Ajouter une action</button>
+      <span id="ruleLog" class="small"></span>
+    </div>
   </section>
 
 
@@ -251,7 +269,7 @@ function renderInfo() {
   $('info').textContent = lines.join('\n');
 }
 
-const ERR_NAMES = { 1: 'ACK', 2: 'MACK', 3: 'tampon plein', 4: 'délai dépassé', 5: 'commande non reconnue', 6: 'utilisation invalide', 7: 'surintensité', 8: 'erreur interne' };
+  const ERR_NAMES = { 1: 'ACK', 2: 'MACK', 3: 'tampon plein', 4: 'délai dépassé', 5: 'commande non reconnue', 6: 'utilisation invalide', 7: 'surintensité', 8: 'erreur interne' };
 
 function onNotify(event) {
   const v = new Uint8Array(event.target.value.buffer);
@@ -355,6 +373,7 @@ async function connect() {
     if (byType[T_TAG_2025] !== undefined) send([0x41, byType[T_TAG_2025], 0x00, 1, 0, 0, 0, 0x01]);
     else if (byType[T_COLOR_OLD] !== undefined) send([0x41, byType[T_COLOR_OLD], 0x00, 1, 0, 0, 0, 0x01]);
     renderControls();
+    renderRules();
     setColor(colorIndex);
     setSpeed(0);
   } catch (e) {
@@ -534,7 +553,7 @@ setColor(colorIndex);
 // Efface les sons perso enregistrés par une ancienne version de cette page
 try { indexedDB.deleteDatabase('train-duplo'); } catch (e) {}
 
-// ---------- Lecteur de briques ----------
+  // ---------- Lecteur de briques ----------
 let tagNames = {};
 try { tagNames = JSON.parse(localStorage.getItem('duploTagNames') || '{}') || {}; } catch (e) {}
 let tagSeen = {};   // clé -> { label, count, last }
@@ -551,6 +570,7 @@ function onTag(code, kind) {
   $('cpTag').textContent = 'Dernière brique : ' + label + (tagNames[key] ? ' – ' + tagNames[key] : '');
   for (const el of [$('tagLast'), $('cpTag')]) { el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
   renderTags(key);
+  runRules(code, label, tagNames[key]);
 }
 
 function renderTags(flashKey) {
@@ -567,7 +587,7 @@ function renderTags(flashKey) {
     const inp = document.createElement('input');
     inp.placeholder = 'ex. jaune imprimé'; inp.value = tagNames[k] || '';
     inp.setAttribute('aria-label', 'Nom de la brique ' + s.label);
-    inp.oninput = () => { if (inp.value.trim()) tagNames[k] = inp.value.trim(); else delete tagNames[k]; saveTagNames(); };
+    inp.oninput = () => { if (inp.value.trim()) tagNames[k] = inp.value.trim(); else delete tagNames[k]; saveTagNames(); refreshCodeList(); };
     tdName.appendChild(inp);
     const tdCount = document.createElement('td'); tdCount.textContent = s.count;
     const tdLast = document.createElement('td'); tdLast.textContent = new Date(s.last).toLocaleTimeString();
@@ -576,6 +596,111 @@ function renderTags(flashKey) {
   });
 }
 $('tagClear').onclick = () => { tagSeen = {}; $('tagLast').textContent = '—'; $('tagLastName').textContent = ''; renderTags(); };
+
+// Noms des briques du coffret (donnés par l'utilisateur)
+for (const [k, n] of [['t353', 'Rose maison'], ['t324', 'Vert arbre'], ['t119', 'Mauve étoile']]) if (!tagNames[k]) tagNames[k] = n;
+saveTagNames();
+
+// ---------- Mes actions sur les briques ----------
+const ACTIONS = {
+  horn:    'Klaxon',
+  light:   'Changer la lumière',
+  stop:    'Arrêt',
+  pause:   'Pause puis repartir',
+  speed:   'Régler la vitesse',
+  reverse: 'Changer de sens',
+};
+let rules = [];
+try { rules = JSON.parse(localStorage.getItem('duploRules') || '[]') || []; } catch (e) {}
+function saveRules() { try { localStorage.setItem('duploRules', JSON.stringify(rules)); } catch (e) {} }
+
+function refreshCodeList() {
+  const codes = new Set();
+  Object.keys(tagNames).forEach(k => codes.add(k.slice(1)));
+  Object.keys(tagSeen).forEach(k => codes.add(k.slice(1)));
+  $('codeList').innerHTML = '';
+  [...codes].sort((a, b) => a - b).forEach(c => {
+    const o = document.createElement('option');
+    o.value = c; o.label = tagNames['t' + c] || tagNames['c' + c] || '';
+    $('codeList').appendChild(o);
+  });
+}
+
+function renderRules() {
+  refreshCodeList();
+  const box = $('rules');
+  box.innerHTML = '';
+  if (!rules.length) { box.innerHTML = '<p class="small">Aucune action pour l\'instant. Clique sur « + Ajouter une action ».</p>'; return; }
+  rules.forEach((r, i) => {
+    const row = document.createElement('div'); row.className = 'rule';
+    const code = document.createElement('input');
+    code.className = 'code'; code.type = 'number'; code.placeholder = 'code'; code.value = r.code ?? '';
+    code.setAttribute('list', 'codeList'); code.setAttribute('aria-label', 'Code de la brique');
+    const name = document.createElement('span'); name.className = 'small';
+    const showName = () => { name.textContent = tagNames['t' + code.value] || tagNames['c' + code.value] || ''; };
+    showName();
+    code.oninput = () => { r.code = code.value === '' ? null : +code.value; showName(); saveRules(); };
+    const act = document.createElement('select'); act.setAttribute('aria-label', 'Action');
+    for (const [k, t] of Object.entries(ACTIONS)) { const o = document.createElement('option'); o.value = k; o.textContent = t; act.appendChild(o); }
+    act.value = r.action;
+    act.onchange = () => { r.action = act.value; r.param = defaultParam(r.action); saveRules(); renderRules(); };
+    row.append('Brique', code, name, '→', act);
+    if (r.action === 'light') {
+      const sel = document.createElement('select'); sel.setAttribute('aria-label', 'Couleur');
+      palette().forEach(c => { const o = document.createElement('option'); o.value = c.name; o.textContent = c.name; sel.appendChild(o); });
+      sel.value = r.param; sel.onchange = () => { r.param = sel.value; saveRules(); };
+      row.append(sel);
+    } else if (r.action === 'pause' || r.action === 'speed') {
+      const n = document.createElement('input'); n.type = 'number'; n.className = 'num'; n.value = r.param;
+      if (r.action === 'pause') { n.min = 1; n.max = 60; } else { n.min = -100; n.max = 100; }
+      n.oninput = () => { r.param = +n.value; saveRules(); };
+      row.append(n, r.action === 'pause' ? 'secondes' : '% (négatif = marche arrière)');
+    }
+    const del = document.createElement('button'); del.textContent = '🗑'; del.setAttribute('aria-label', 'Supprimer');
+    del.onclick = () => { rules.splice(i, 1); saveRules(); renderRules(); };
+    row.append(del);
+    box.appendChild(row);
+  });
+}
+
+function defaultParam(a) { return a === 'light' ? 'Rouge' : a === 'pause' ? 3 : a === 'speed' ? 40 : null; }
+
+$('ruleAdd').onclick = () => {
+  const last = Object.keys(tagSeen).sort((a, b) => tagSeen[b].last - tagSeen[a].last)[0];
+  rules.push({ code: last ? +last.slice(1) : null, action: 'horn', param: null });
+  saveRules(); renderRules();
+};
+
+let pauseTimer = null;
+function runRules(code, label, name) {
+  if (!$('rulesOn').checked) return;
+  const mine = rules.filter(r => r.code === code);
+  if (!mine.length) return;
+  const done = [];
+  for (const r of mine) {
+    if (r.action === 'horn') playSound(9);
+    else if (r.action === 'light') {
+      const i = palette().findIndex(c => c.name === r.param);
+      if (i >= 0) setColor(i);
+    } else if (r.action === 'stop') { clearTimeout(pauseTimer); stopAll(); }
+    else if (r.action === 'pause') {
+      const resume = current; clearTimeout(pauseTimer);
+      setSpeed(0); setDriveMode('stop');
+      pauseTimer = setTimeout(() => { if (current === 0 && resume) { setSpeed(resume); setDriveMode('cruise'); } }, (r.param || 3) * 1000);
+    } else if (r.action === 'speed') {
+      const sign = current < 0 ? -1 : 1;
+      const v = Math.abs(r.param) === r.param ? sign * r.param : r.param;   // positif : garde le sens actuel
+      setSpeed(v); setDriveMode(v ? 'cruise' : 'stop');
+    } else if (r.action === 'reverse') { setSpeed(-current); setDriveMode(current ? 'cruise' : 'stop'); }
+    let t = ACTIONS[r.action];
+    if (r.action === 'light') t += ' ' + r.param;
+    if (r.action === 'pause') t += ' ' + r.param + ' s';
+    if (r.action === 'speed') t += ' ' + r.param + ' %';
+    done.push(t);
+  }
+  $('ruleLog').textContent = '▶ ' + label + (name ? ' (' + name + ')' : '') + ' : ' + done.join(', ');
+}
+renderRules();
 
 // ---------- Manette PS5 ----------
 let prev = [];
