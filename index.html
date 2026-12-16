@@ -72,6 +72,22 @@
   .overlay .sheet { background: var(--card); color: var(--text); border-radius: 16px; padding: 16px; width: min(640px, 100%);
                     max-height: 100%; overflow: auto; }
   .overlay .sheet h2 { display: flex; justify-content: space-between; align-items: center; }
+  /* La fenêtre d'action se place en haut, pour rester visible au-dessus du clavier */
+  #ruleOv { align-items: flex-start; padding-top: max(10px, 4vh); }
+  #ruleOv .sheet { width: min(460px, 100%); }
+  .field { display: block; margin: 0 0 12px; }
+  .field[hidden] { display: none; }
+  .field > span { display: block; font-size: .85rem; color: var(--muted); margin-bottom: 4px; }
+  .field select, .field input { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line);
+                                background: var(--bg); color: var(--text); min-height: 48px; }
+  .stepper { display: flex; gap: 8px; align-items: center; }
+  .stepper input { text-align: center; flex: 1; font-weight: 700; }
+  .stepper button { width: 56px; font-size: 1.4rem; font-weight: 700; }
+  .sheet .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
+  .ruleRow { display: flex; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
+  .ruleRow .what { flex: 1; min-width: 0; text-align: left; border: 0; background: none; padding: 6px 4px; min-height: 44px; }
+  .ruleRow .what b { display: block; }
+  .ruleRow .what span { color: var(--muted); font-size: .9rem; }
 
   /* iPad en portrait : 2 colonnes, les actions en dessous */
   @media (max-width: 1000px) {
@@ -79,7 +95,8 @@
     .col3 { grid-column: 1 / -1; }
   }
   /* Téléphone : une colonne, la page défile */
-  @media (max-width: 640px), (max-height: 520px) {
+  /* (on ne regarde plus la hauteur seule : le clavier de l'iPad la réduit et cassait la mise en page) */
+  @media (max-width: 640px), (max-height: 520px) and (max-width: 950px) {
     main { height: auto; }
     .grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
     .col3 { grid-column: auto; }
@@ -202,6 +219,27 @@
       <p class="small">En dessous d'environ 25 %, le moteur n'a pas assez de force pour démarrer.</p>
       <p class="small"><strong>Sur iPad, mets la page en plein écran</strong> : la manette ne pilote alors plus que le train. Le mode manette s'active aussi tout seul quand une manette est détectée sur une tablette.</p>
       <p class="small">Lecteur de briques : le capteur ne lit que pendant que le train roule, et ne signale une brique que si elle diffère de la précédente. Tes noms et tes actions restent enregistrés sur cet appareil.</p>
+    </div>
+  </div>
+
+  <div class="overlay" id="ruleOv" hidden>
+    <div class="sheet">
+      <h2><span id="ruleTitle">Action sur une brique</span> <button data-close aria-label="Fermer">✕</button></h2>
+      <label class="field"><span>Brique</span><select id="rfCode"></select></label>
+      <label class="field"><span>Action</span><select id="rfAction"></select></label>
+      <label class="field" id="rfColorBox"><span>Couleur</span><select id="rfColor"></select></label>
+      <div class="field" id="rfNumBox"><span id="rfNumLabel">Durée (secondes)</span>
+        <div class="stepper">
+          <button type="button" id="rfMinus" aria-label="Moins">−</button>
+          <input id="rfNum" type="number" inputmode="numeric">
+          <button type="button" id="rfPlus" aria-label="Plus">+</button>
+        </div>
+      </div>
+      <p id="rfError" class="small" style="color:var(--warn)" hidden>Choisis d'abord une brique.</p>
+      <div class="actions">
+        <button type="button" data-close>Annuler</button>
+        <button type="button" id="rfSave" class="primary">✓ Valider</button>
+      </div>
     </div>
   </div>
 
@@ -663,7 +701,7 @@ function renderTags(flashKey) {
     const inp = document.createElement('input');
     inp.placeholder = 'ex. jaune imprimé'; inp.value = tagNames[k] || '';
     inp.setAttribute('aria-label', 'Nom de la brique ' + s.label);
-    inp.onblur = () => renderTags();
+    inp.onblur = () => { renderTags(); renderRules(); };
     inp.oninput = () => { if (inp.value.trim()) tagNames[k] = inp.value.trim(); else delete tagNames[k]; saveTagNames(); refreshCodeList(); };
     tdName.appendChild(inp);
     const tdCount = document.createElement('td'); tdCount.textContent = s.count;
@@ -703,7 +741,8 @@ function knownCodes() {
 function codeName(c) { return tagNames['t' + c] || tagNames['c' + c] || ''; }
 function refreshCodeList() {
   // Met à jour les menus déroulants sans perdre la sélection
-  document.querySelectorAll('#rules select.code').forEach(sel => fillCodeSelect(sel, sel.value === '' ? null : +sel.value));
+  const sel = $('rfCode');
+  if (sel && !$('ruleOv').hidden) fillCodeSelect(sel, sel.value === '' ? null : +sel.value);
 }
 function fillCodeSelect(sel, value) {
   const codes = knownCodes();
@@ -720,47 +759,99 @@ function fillCodeSelect(sel, value) {
   sel.value = value === null || value === undefined ? '' : String(value);
 }
 
+function ruleText(r) {
+  let t = ACTIONS[r.action] || r.action;
+  if (r.action === 'light') t += ' : ' + r.param;
+  if (r.action === 'pause') t += ' : ' + r.param + ' s';
+  if (r.action === 'speed') t += ' : ' + r.param + ' %';
+  return t;
+}
+
+// Liste des actions : une ligne lisible par action, on la modifie dans une fenêtre
 function renderRules() {
   refreshCodeList();
   const box = $('rules');
   box.innerHTML = '';
   if (!rules.length) { box.innerHTML = '<p class="small">Aucune action pour l\'instant. Clique sur « + Ajouter une action ».</p>'; return; }
   rules.forEach((r, i) => {
-    const row = document.createElement('div'); row.className = 'rule';
-    const code = document.createElement('select');
-    code.className = 'code'; code.setAttribute('aria-label', 'Brique');
-    fillCodeSelect(code, r.code);
-    code.onchange = () => { r.code = code.value === '' ? null : +code.value; saveRules(); };
-    const act = document.createElement('select'); act.setAttribute('aria-label', 'Action');
-    for (const [k, t] of Object.entries(ACTIONS)) { const o = document.createElement('option'); o.value = k; o.textContent = t; act.appendChild(o); }
-    act.value = r.action;
-    act.onchange = () => { r.action = act.value; r.param = defaultParam(r.action); saveRules(); renderRules(); };
-    row.append('Brique', code, '→', act);
-    if (r.action === 'light') {
-      const sel = document.createElement('select'); sel.setAttribute('aria-label', 'Couleur');
-      palette().forEach(c => { const o = document.createElement('option'); o.value = c.name; o.textContent = c.name; sel.appendChild(o); });
-      sel.value = r.param; sel.onchange = () => { r.param = sel.value; saveRules(); };
-      row.append(sel);
-    } else if (r.action === 'pause' || r.action === 'speed') {
-      const n = document.createElement('input'); n.type = 'number'; n.className = 'num'; n.value = r.param;
-      if (r.action === 'pause') { n.min = 1; n.max = 60; } else { n.min = -100; n.max = 100; }
-      n.oninput = () => { r.param = +n.value; saveRules(); };
-      row.append(n, r.action === 'pause' ? 'secondes' : '% (négatif = marche arrière)');
-    }
+    const row = document.createElement('div'); row.className = 'ruleRow';
+    const what = document.createElement('button'); what.className = 'what';
+    const b = document.createElement('b');
+    b.textContent = r.code === null || r.code === undefined ? 'Brique ?' : (codeName(r.code) ? codeName(r.code) + ' (' + r.code + ')' : 'Brique ' + r.code);
+    const sp = document.createElement('span'); sp.textContent = '→ ' + ruleText(r);
+    what.append(b, sp);
+    what.onclick = () => openRule(i);
+    const edit = document.createElement('button'); edit.textContent = '✏️'; edit.setAttribute('aria-label', 'Modifier');
+    edit.onclick = () => openRule(i);
     const del = document.createElement('button'); del.textContent = '🗑'; del.setAttribute('aria-label', 'Supprimer');
     del.onclick = () => { rules.splice(i, 1); saveRules(); renderRules(); };
-    row.append(del);
+    row.append(what, edit, del);
     box.appendChild(row);
   });
 }
 
 function defaultParam(a) { return a === 'light' ? 'Rouge' : a === 'pause' ? 3 : a === 'speed' ? 40 : null; }
 
-$('ruleAdd').onclick = () => {
+// ---------- Fenêtre d'une action ----------
+let editIndex = -1;                 // -1 = nouvelle action
+for (const [k, t] of Object.entries(ACTIONS)) { const o = document.createElement('option'); o.value = k; o.textContent = t; $('rfAction').appendChild(o); }
+
+function rfShowParam(param) {
+  const a = $('rfAction').value;
+  $('rfColorBox').hidden = a !== 'light';
+  $('rfNumBox').hidden = !(a === 'pause' || a === 'speed');
+  if (a === 'light') {
+    $('rfColor').innerHTML = '';
+    palette().forEach(c => { const o = document.createElement('option'); o.value = c.name; o.textContent = c.name; $('rfColor').appendChild(o); });
+    $('rfColor').value = param ?? defaultParam('light');
+    if (!$('rfColor').value) $('rfColor').selectedIndex = 0;
+  } else if (a === 'pause' || a === 'speed') {
+    $('rfNumLabel').textContent = a === 'pause' ? 'Durée de la pause (secondes)' : 'Vitesse en % (négatif = marche arrière)';
+    $('rfNum').value = param ?? defaultParam(a);
+  }
+}
+function rfLimits() { return $('rfAction').value === 'pause' ? [1, 60, 1] : [-100, 100, 5]; }
+function rfStep(dir) {
+  const [lo, hi, st] = rfLimits();
+  const v = (+$('rfNum').value || 0) + dir * st;
+  $('rfNum').value = Math.max(lo, Math.min(hi, v));
+}
+$('rfNum').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('rfSave').click(); } });
+$('rfMinus').onclick = () => rfStep(-1);
+$('rfPlus').onclick = () => rfStep(1);
+$('rfAction').onchange = () => rfShowParam(null);
+$('rfCode').onchange = () => { $('rfError').hidden = true; };
+
+function openRule(i) {
+  editIndex = i;
+  const r = i >= 0 ? rules[i] : null;
   const last = Object.keys(tagSeen).sort((a, b) => tagSeen[b].last - tagSeen[a].last)[0];
-  rules.push({ code: last ? +last.slice(1) : null, action: 'horn', param: null });
+  const code = r ? r.code : (last ? +last.slice(1) : null);
+  fillCodeSelect($('rfCode'), code);
+  $('rfAction').value = r ? r.action : 'horn';
+  rfShowParam(r ? r.param : null);
+  $('ruleTitle').textContent = r ? 'Modifier l\'action' : 'Nouvelle action';
+  $('rfError').hidden = true;
+  $('ruleOv').hidden = false;
+}
+
+$('rfSave').onclick = () => {
+  if ($('rfCode').value === '') { $('rfError').hidden = false; return; }
+  const a = $('rfAction').value;
+  let param = null;
+  if (a === 'light') param = $('rfColor').value;
+  if (a === 'pause' || a === 'speed') {
+    const [lo, hi] = rfLimits();
+    param = Math.max(lo, Math.min(hi, Math.round(+$('rfNum').value || defaultParam(a))));
+  }
+  const r = { code: +$('rfCode').value, action: a, param };
+  if (editIndex >= 0) rules[editIndex] = r; else rules.push(r);
   saveRules(); renderRules();
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();   // ferme le clavier
+  $('ruleOv').hidden = true;
 };
+
+$('ruleAdd').onclick = () => openRule(-1);
 
 let pauseTimer = null;
 function runRules(code, label, name) {
