@@ -57,7 +57,7 @@
   .rule { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: .9rem; }
   .rule input, .rule select { font: inherit; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line);
                               background: var(--bg); color: var(--text); min-height: 40px; }
-  .rule .code { width: 84px; }
+  .rule .code { max-width: 220px; }
   .rule .num { width: 70px; }
   .rule button { padding: 6px 10px; min-height: 40px; }
   @keyframes flash { from { background: #ffd40066; } to { background: transparent; } }
@@ -180,7 +180,6 @@
         </div>
         <span id="ruleLog" class="small"></span>
         <div id="rules" class="scroll"></div>
-        <datalist id="codeList"></datalist>
       </section>
     </div>
   </div>
@@ -626,6 +625,7 @@ function saveTagNames() { try { localStorage.setItem('duploTagNames', JSON.strin
 function onTag(code, kind) {
   const key = (kind === 'color' ? 'c' : 't') + code;
   const label = kind === 'color' ? 'couleur ' + code : String(code);
+  const isNew = !tagSeen[key];
   const s = tagSeen[key] || (tagSeen[key] = { label, count: 0, last: 0 });
   s.count++; s.last = Date.now();
   $('tagLast').textContent = label;
@@ -633,6 +633,7 @@ function onTag(code, kind) {
   $('cpTag').textContent = 'Dernière brique : ' + label + (tagNames[key] ? ' – ' + tagNames[key] : '');
   for (const el of [$('tagLast'), $('cpTag')]) { el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
   renderTags(key);
+  if (isNew) refreshCodeList();
   runRules(code, label, tagNames[key]);
 }
 
@@ -661,7 +662,9 @@ function renderTags(flashKey) {
 $('tagClear').onclick = () => { tagSeen = {}; $('tagLast').textContent = '—'; $('tagLastName').textContent = ''; renderTags(); };
 
 // Noms des briques du coffret (donnés par l'utilisateur)
-for (const [k, n] of [['t353', 'Rose maison'], ['t324', 'Vert arbre'], ['t119', 'Mauve étoile']]) if (!tagNames[k]) tagNames[k] = n;
+const OLD_DEFAULTS = { t353: 'Rose maison', t324: 'Vert arbre', t119: 'Mauve étoile' };   // anciens noms erronés
+for (const [k, n] of [['t119', 'Vert-Arbre'], ['t353', 'Rose-Maison'], ['t324', 'Mauve-Etoile']])
+  if (!tagNames[k] || tagNames[k] === OLD_DEFAULTS[k]) tagNames[k] = n;
 saveTagNames();
 
 // ---------- Mes actions sur les briques ----------
@@ -677,16 +680,31 @@ let rules = [];
 try { rules = JSON.parse(localStorage.getItem('duploRules') || '[]') || []; } catch (e) {}
 function saveRules() { try { localStorage.setItem('duploRules', JSON.stringify(rules)); } catch (e) {} }
 
-function refreshCodeList() {
+// Codes connus : briques nommées + briques déjà détectées
+function knownCodes() {
   const codes = new Set();
-  Object.keys(tagNames).forEach(k => codes.add(k.slice(1)));
-  Object.keys(tagSeen).forEach(k => codes.add(k.slice(1)));
-  $('codeList').innerHTML = '';
-  [...codes].sort((a, b) => a - b).forEach(c => {
+  Object.keys(tagNames).forEach(k => codes.add(+k.slice(1)));
+  Object.keys(tagSeen).forEach(k => codes.add(+k.slice(1)));
+  return [...codes].sort((a, b) => a - b);
+}
+function codeName(c) { return tagNames['t' + c] || tagNames['c' + c] || ''; }
+function refreshCodeList() {
+  // Met à jour les menus déroulants sans perdre la sélection
+  document.querySelectorAll('#rules select.code').forEach(sel => fillCodeSelect(sel, sel.value === '' ? null : +sel.value));
+}
+function fillCodeSelect(sel, value) {
+  const codes = knownCodes();
+  if (value !== null && value !== undefined && !codes.includes(value)) codes.push(value);
+  sel.innerHTML = '';
+  const empty = document.createElement('option');
+  empty.value = ''; empty.textContent = codes.length ? '— choisis une brique —' : '— roule sur une brique d\'abord —';
+  sel.appendChild(empty);
+  codes.forEach(c => {
     const o = document.createElement('option');
-    o.value = c; o.label = tagNames['t' + c] || tagNames['c' + c] || '';
-    $('codeList').appendChild(o);
+    o.value = c; o.textContent = codeName(c) ? codeName(c) + ' (' + c + ')' : 'Brique ' + c;
+    sel.appendChild(o);
   });
+  sel.value = value === null || value === undefined ? '' : String(value);
 }
 
 function renderRules() {
@@ -696,18 +714,15 @@ function renderRules() {
   if (!rules.length) { box.innerHTML = '<p class="small">Aucune action pour l\'instant. Clique sur « + Ajouter une action ».</p>'; return; }
   rules.forEach((r, i) => {
     const row = document.createElement('div'); row.className = 'rule';
-    const code = document.createElement('input');
-    code.className = 'code'; code.type = 'number'; code.placeholder = 'code'; code.value = r.code ?? '';
-    code.setAttribute('list', 'codeList'); code.setAttribute('aria-label', 'Code de la brique');
-    const name = document.createElement('span'); name.className = 'small';
-    const showName = () => { name.textContent = tagNames['t' + code.value] || tagNames['c' + code.value] || ''; };
-    showName();
-    code.oninput = () => { r.code = code.value === '' ? null : +code.value; showName(); saveRules(); };
+    const code = document.createElement('select');
+    code.className = 'code'; code.setAttribute('aria-label', 'Brique');
+    fillCodeSelect(code, r.code);
+    code.onchange = () => { r.code = code.value === '' ? null : +code.value; saveRules(); };
     const act = document.createElement('select'); act.setAttribute('aria-label', 'Action');
     for (const [k, t] of Object.entries(ACTIONS)) { const o = document.createElement('option'); o.value = k; o.textContent = t; act.appendChild(o); }
     act.value = r.action;
     act.onchange = () => { r.action = act.value; r.param = defaultParam(r.action); saveRules(); renderRules(); };
-    row.append('Brique', code, name, '→', act);
+    row.append('Brique', code, '→', act);
     if (r.action === 'light') {
       const sel = document.createElement('select'); sel.setAttribute('aria-label', 'Couleur');
       palette().forEach(c => { const o = document.createElement('option'); o.value = c.name; o.textContent = c.name; sel.appendChild(o); });
