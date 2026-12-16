@@ -60,6 +60,8 @@
   .rule .code { max-width: 220px; }
   .rule .num { width: 70px; }
   .rule button { padding: 6px 10px; min-height: 40px; }
+  /* Sur iPad, un champ en dessous de 16 px fait zoomer la page quand on le touche */
+  input, select, textarea { font-size: 16px !important; }
   @keyframes flash { from { background: #ffd40066; } to { background: transparent; } }
   #toast { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 30; max-width: min(92vw, 560px);
            background: var(--text); color: var(--bg); padding: 10px 14px; border-radius: 12px; font-size: .9rem; }
@@ -603,6 +605,15 @@ document.addEventListener('webkitfullscreenchange', fsLabel);
 $('fsBtn').onclick = goFullscreen;
 $('cpFs').onclick = goFullscreen;
 
+// Après la saisie, l'iPad laisse parfois la page décalée : on la remet en place
+document.addEventListener('focusout', () => {
+  setTimeout(() => {
+    const a = document.activeElement;
+    if (a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) return;          // on passe juste à un autre champ
+    if (document.documentElement.scrollHeight <= innerHeight + 2) window.scrollTo(0, 0);
+  }, 150);
+});
+
 // Fenêtres Aide et Infos
 $('helpBtn').onclick = () => { $('helpOv').hidden = false; };
 $('infoBtn').onclick = () => { $('infoOv').hidden = false; };
@@ -639,6 +650,7 @@ function onTag(code, kind) {
 
 function renderTags(flashKey) {
   const body = $('tagBody');
+  if (body.contains(document.activeElement)) return;   // ne pas effacer un nom en cours de saisie
   const keys = Object.keys(tagSeen).sort((a, b) => tagSeen[b].last - tagSeen[a].last);
   if (!keys.length) { body.innerHTML = '<tr><td colspan="4" class="small">Fais rouler le train sur une brique.</td></tr>'; return; }
   body.innerHTML = '';
@@ -651,6 +663,7 @@ function renderTags(flashKey) {
     const inp = document.createElement('input');
     inp.placeholder = 'ex. jaune imprimé'; inp.value = tagNames[k] || '';
     inp.setAttribute('aria-label', 'Nom de la brique ' + s.label);
+    inp.onblur = () => renderTags();
     inp.oninput = () => { if (inp.value.trim()) tagNames[k] = inp.value.trim(); else delete tagNames[k]; saveTagNames(); refreshCodeList(); };
     tdName.appendChild(inp);
     const tdCount = document.createElement('td'); tdCount.textContent = s.count;
