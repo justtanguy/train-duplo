@@ -156,7 +156,7 @@
         <div class="small" style="margin-top:6px">Vitesse maximum : <strong id="maxVal">60</strong> %</div>
         <input type="range" id="max" min="30" max="100" value="60" aria-label="Vitesse maximum">
         <label class="small"><input type="checkbox" id="invert"> Inverser le sens</label>
-        <label class="small"><input type="checkbox" id="priority"> Priorité à la manette (ignore les briques Lego)</label>
+        <label class="small"><input type="checkbox" id="priority"> Priorité à la manette (ignore les briques d'action)</label>
       </section>
       <section class="grow">
         <h2>Sons &amp; lumière</h2>
@@ -174,13 +174,14 @@
 
     <div class="col">
       <section class="grow">
-        <h2>Lecteur de briques</h2>
+        <h2>Lecteur de briques d'action</h2>
         <div class="row" style="align-items:baseline">
           <span class="speed-num" id="tagLast">—</span>
           <span id="tagLastName" class="small"></span>
           <span class="spacer" style="flex:1"></span>
           <button id="tagClear">Effacer</button>
         </div>
+        <div id="tagEffect" class="small"></div>
         <div class="scroll" style="margin-top:6px">
           <table>
             <thead><tr><td>Code</td><td>Nom</td><td>Vu</td><td>Heure</td></tr></thead>
@@ -192,7 +193,7 @@
 
     <div class="col col3">
       <section class="grow">
-        <h2>Mes actions sur les briques</h2>
+        <h2>Mes actions sur les briques d'action</h2>
         <div class="row" style="justify-content:space-between">
           <label class="small"><input type="checkbox" id="rulesOn" checked> Activer mes actions</label>
           <button id="ruleAdd">+ Ajouter une action</button>
@@ -219,13 +220,19 @@
       <p class="small">En dessous d'environ 25 %, le moteur n'a pas assez de force pour démarrer.</p>
       <p class="small"><strong>Sur iPad, mets la page en plein écran</strong> : la manette ne pilote alors plus que le train. Le mode manette s'active aussi tout seul quand une manette est détectée sur une tablette.</p>
       <p class="small">Lecteur de briques : le capteur ne lit que pendant que le train roule, et ne signale une brique que si elle diffère de la précédente. Tes noms et tes actions restent enregistrés sur cet appareil.</p>
+      <h3>Codes des briques d'action (trains 2025)</h3>
+      <table>
+        <thead><tr><td>Code</td><td>Brique</td><td>Ce que fait le train</td></tr></thead>
+        <tbody id="brickTable"></tbody>
+      </table>
+      <p class="small">Le code vient de la couleur de la brique, pas de son logo : deux briques de la même couleur donnent le même code.</p>
     </div>
   </div>
 
   <div class="overlay" id="ruleOv" hidden>
     <div class="sheet">
       <h2><span id="ruleTitle">Action sur une brique</span> <button data-close aria-label="Fermer">✕</button></h2>
-      <label class="field"><span>Brique</span><select id="rfCode"></select></label>
+      <label class="field"><span>Brique d'action</span><select id="rfCode"></select></label>
       <label class="field"><span>Action</span><select id="rfAction"></select></label>
       <label class="field" id="rfColorBox"><span>Couleur</span><select id="rfColor"></select></label>
       <div class="field" id="rfNumBox"><span id="rfNumLabel">Durée (secondes)</span>
@@ -669,6 +676,28 @@ let tagNames = {};
 try { tagNames = JSON.parse(localStorage.getItem('duploTagNames') || '{}') || {}; } catch (e) {}
 let tagSeen = {};   // clé -> { label, count, last }
 
+// Briques d'action LEGO des trains 2025 : c'est la couleur qui donne le code, pas le logo.
+// Codes et réactions relevés sur un vrai train par github.com/KostaMadorsky/ha-duplo-train
+const BRICKS = {
+  1:   { name: 'Blanc – Ampoule',        effect: 'allume les phares, joue un son, pause de 3 s puis repart' },
+  21:  { name: 'Rouge – Stop',           effect: 's\'arrête (feux rouges), recule un peu, joue un son puis repart plus vite' },
+  37:  { name: 'Vert – Éclair',          effect: 'recharge : pause de 3 s puis repart' },
+  119: { name: 'Vert citron – Arbre',    effect: 's\'arrête et joue un son' },
+  191: { name: 'Jaune – Clé',            effect: 'réparation : s\'arrête et se balance d\'avant en arrière' },
+  321: { name: 'Bleu – Goutte d\'eau',   effect: 'lavage : 5 va-et-vient puis repart' },
+  324: { name: 'Violet – Étoile',        effect: 'joue l\'action choisie dans l\'appli LEGO DUPLO puis repart' },
+  353: { name: 'Corail – Maison',        effect: 's\'arrête et joue un son' },
+  402: { name: 'Orange – Horloge',       effect: 's\'arrête et attend (feux rouges et son)' },
+};
+// Anciens noms automatiques : on les retire pour laisser place aux noms ci-dessus (les noms saisis à la main restent)
+const OLD_DEFAULTS = { t119: ['Vert-Arbre', 'Mauve étoile'], t353: ['Rose-Maison', 'Rose maison'], t324: ['Mauve-Etoile', 'Vert arbre'] };
+for (const [k, olds] of Object.entries(OLD_DEFAULTS)) if (olds.includes(tagNames[k])) delete tagNames[k];
+saveTagNames();
+
+// Infos d'une brique connue (clé « t… » = train 2025 ; les anciens trains utilisent d'autres numéros, clé « c… »)
+function brickInfo(key) { return key[0] === 't' ? BRICKS[key.slice(1)] : undefined; }
+function tagName(key) { return tagNames[key] || (brickInfo(key) || {}).name || ''; }
+
 function saveTagNames() { try { localStorage.setItem('duploTagNames', JSON.stringify(tagNames)); } catch (e) {} }
 
 function onTag(code, kind) {
@@ -678,12 +707,14 @@ function onTag(code, kind) {
   const s = tagSeen[key] || (tagSeen[key] = { label, count: 0, last: 0 });
   s.count++; s.last = Date.now();
   $('tagLast').textContent = label;
-  $('tagLastName').textContent = tagNames[key] ? '« ' + tagNames[key] + ' »' : '(sans nom)';
-  $('cpTag').textContent = 'Dernière brique : ' + label + (tagNames[key] ? ' – ' + tagNames[key] : '');
+  const name = tagName(key), info = brickInfo(key);
+  $('tagLastName').textContent = name ? '« ' + name + ' »' : '(code inconnu)';
+  $('tagEffect').textContent = info ? 'Réaction du train : ' + info.effect + '.' : '';
+  $('cpTag').textContent = 'Dernière brique : ' + label + (name ? ' – ' + name : '');
   for (const el of [$('tagLast'), $('cpTag')]) { el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
   renderTags(key);
   if (isNew) refreshCodeList();
-  runRules(code, label, tagNames[key]);
+  runRules(code, label, name);
 }
 
 function renderTags(flashKey) {
@@ -699,10 +730,10 @@ function renderTags(flashKey) {
     const tdCode = document.createElement('td'); tdCode.textContent = s.label;
     const tdName = document.createElement('td');
     const inp = document.createElement('input');
-    inp.placeholder = 'ex. jaune imprimé'; inp.value = tagNames[k] || '';
+    inp.placeholder = (brickInfo(k) || {}).name || 'ex. jaune imprimé'; inp.value = tagName(k);
     inp.setAttribute('aria-label', 'Nom de la brique ' + s.label);
     inp.onblur = () => { renderTags(); renderRules(); };
-    inp.oninput = () => { if (inp.value.trim()) tagNames[k] = inp.value.trim(); else delete tagNames[k]; saveTagNames(); refreshCodeList(); };
+    inp.oninput = () => { const v = inp.value.trim(); if (v && v !== (brickInfo(k) || {}).name) tagNames[k] = v; else delete tagNames[k]; saveTagNames(); refreshCodeList(); };
     tdName.appendChild(inp);
     const tdCount = document.createElement('td'); tdCount.textContent = s.count;
     const tdLast = document.createElement('td'); tdLast.textContent = new Date(s.last).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -710,13 +741,7 @@ function renderTags(flashKey) {
     body.appendChild(tr);
   });
 }
-$('tagClear').onclick = () => { tagSeen = {}; $('tagLast').textContent = '—'; $('tagLastName').textContent = ''; renderTags(); };
-
-// Noms des briques du coffret (donnés par l'utilisateur)
-const OLD_DEFAULTS = { t353: 'Rose maison', t324: 'Vert arbre', t119: 'Mauve étoile' };   // anciens noms erronés
-for (const [k, n] of [['t119', 'Vert-Arbre'], ['t353', 'Rose-Maison'], ['t324', 'Mauve-Etoile']])
-  if (!tagNames[k] || tagNames[k] === OLD_DEFAULTS[k]) tagNames[k] = n;
-saveTagNames();
+$('tagClear').onclick = () => { tagSeen = {}; $('tagLast').textContent = '—'; $('tagLastName').textContent = ''; $('tagEffect').textContent = ''; renderTags(); };
 
 // ---------- Mes actions sur les briques ----------
 const ACTIONS = {
@@ -731,14 +756,14 @@ let rules = [];
 try { rules = JSON.parse(localStorage.getItem('duploRules') || '[]') || []; } catch (e) {}
 function saveRules() { try { localStorage.setItem('duploRules', JSON.stringify(rules)); } catch (e) {} }
 
-// Codes connus : briques nommées + briques déjà détectées
+// Codes connus : briques LEGO + briques nommées + briques déjà détectées
 function knownCodes() {
-  const codes = new Set();
+  const codes = new Set(Object.keys(BRICKS).map(Number));
   Object.keys(tagNames).forEach(k => codes.add(+k.slice(1)));
   Object.keys(tagSeen).forEach(k => codes.add(+k.slice(1)));
   return [...codes].sort((a, b) => a - b);
 }
-function codeName(c) { return tagNames['t' + c] || tagNames['c' + c] || ''; }
+function codeName(c) { return tagNames['t' + c] || tagNames['c' + c] || (tagSeen['c' + c] ? '' : tagName('t' + c)); }
 function refreshCodeList() {
   // Met à jour les menus déroulants sans perdre la sélection
   const sel = $('rfCode');
@@ -883,6 +908,13 @@ function runRules(code, label, name) {
   $('ruleLog').textContent = '▶ ' + label + (name ? ' (' + name + ')' : '') + ' : ' + done.join(', ');
 }
 renderRules();
+
+// Tableau des codes dans l'aide
+for (const [code, b] of Object.entries(BRICKS)) {
+  const tr = document.createElement('tr');
+  for (const t of [code, b.name, b.effect]) { const td = document.createElement('td'); td.textContent = t; tr.appendChild(td); }
+  $('brickTable').appendChild(tr);
+}
 
 // ---------- Manette PS5 ----------
 let prev = [];

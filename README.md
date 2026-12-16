@@ -51,6 +51,24 @@ Le bouton PS ramène toujours à l'écran d'accueil de l'iPad ; il peut être d�
 - L'option « Priorité à la manette » empêche les briques d'action posées sur les rails d'arrêter le train.
 - Le son perso de la brique violette s'enregistre uniquement avec l'appli officielle LEGO DUPLO.
 
+## Codes des briques d'action (trains 2025)
+
+Le code vient de la **couleur** de la brique, pas de son logo. Une brique imprimée en 3D de la bonne couleur donne donc le même code.
+
+| Code | Brique | Set d'origine | Ce que fait le train |
+| --- | --- | --- | --- |
+| 1 | Blanc – Ampoule | 10425 | Allume les phares, joue un son, pause de 3 s puis repart |
+| 21 | Rouge – Stop | 10426 | S'arrête (feux rouges), recule un peu, joue un son puis repart plus vite |
+| 37 | Vert – Éclair | 10428 | Recharge : pause de 3 s puis repart |
+| 119 | Vert citron – Arbre | 10427 | S'arrête et joue un son |
+| 191 | Jaune – Clé | 10428 | Réparation : s'arrête et se balance d'avant en arrière |
+| 321 | Bleu – Goutte d'eau | 10428 | Lavage : 5 va-et-vient puis repart |
+| 324 | Violet – Étoile | 10427, 10428 | Joue l'action choisie dans l'appli LEGO DUPLO puis repart |
+| 353 | Corail – Maison | 10427 | S'arrête et joue un son |
+| 402 | Orange – Horloge | 10428 | S'arrête et attend (feux rouges et son) |
+
+Codes et réactions relevés par [ha-duplo-train](https://github.com/KostaMadorsky/ha-duplo-train).
+
 ## Protocole
 
 La page utilise le Bluetooth Web et le protocole LEGO Wireless Protocol 3.0 (LWP3).
