@@ -222,10 +222,10 @@
       <p class="small">Lecteur de briques : le capteur ne lit que pendant que le train roule, et ne signale une brique que si elle diffère de la précédente. Tes noms et tes actions restent enregistrés sur cet appareil.</p>
       <h3>Codes des briques d'action (trains 2025)</h3>
       <table>
-        <thead><tr><td>Code</td><td>Brique</td><td>Ce que fait le train</td></tr></thead>
+        <thead><tr><td>Code</td><td>Brique</td><td>Couleur LEGO</td><td>Ce que fait le train</td></tr></thead>
         <tbody id="brickTable"></tbody>
       </table>
-      <p class="small">Le code vient de la couleur de la brique, pas de son logo : deux briques de la même couleur donnent le même code.</p>
+      <p class="small">Le code vient de la couleur de la brique, pas de son logo. C'est le numéro officiel de cette couleur chez LEGO : deux briques de la même couleur donnent le même code.</p>
     </div>
   </div>
 
@@ -677,17 +677,18 @@ try { tagNames = JSON.parse(localStorage.getItem('duploTagNames') || '{}') || {}
 let tagSeen = {};   // clé -> { label, count, last }
 
 // Briques d'action LEGO des trains 2025 : c'est la couleur qui donne le code, pas le logo.
+// « lego » = nom officiel de la couleur chez LEGO ; le code est le numéro de cette couleur.
 // Codes et réactions relevés sur un vrai train par github.com/KostaMadorsky/ha-duplo-train
 const BRICKS = {
-  1:   { name: 'Blanc – Ampoule',        effect: 'allume les phares, joue un son, pause de 3 s puis repart' },
-  21:  { name: 'Rouge – Stop',           effect: 's\'arrête (feux rouges), recule un peu, joue un son puis repart plus vite' },
-  37:  { name: 'Vert – Éclair',          effect: 'recharge : pause de 3 s puis repart' },
-  119: { name: 'Vert citron – Arbre',    effect: 's\'arrête et joue un son' },
-  191: { name: 'Jaune – Clé',            effect: 'réparation : s\'arrête et se balance d\'avant en arrière' },
-  321: { name: 'Bleu – Goutte d\'eau',   effect: 'lavage : 5 va-et-vient puis repart' },
-  324: { name: 'Violet – Étoile',        effect: 'joue l\'action choisie dans l\'appli LEGO DUPLO puis repart' },
-  353: { name: 'Corail – Maison',        effect: 's\'arrête et joue un son' },
-  402: { name: 'Orange – Horloge',       effect: 's\'arrête et attend (feux rouges et son)' },
+  1:   { name: 'Blanc – Ampoule', lego: 'White', effect: 'allume les phares, joue un son, pause de 3 s puis repart' },
+  21:  { name: 'Rouge – Stop', lego: 'Bright Red', effect: 's\'arrête (feux rouges), recule un peu, joue un son puis repart plus vite' },
+  37:  { name: 'Vert – Éclair', lego: 'Bright Green', effect: 'recharge : pause de 3 s puis repart' },
+  119: { name: 'Vert citron – Arbre', lego: 'Bright Yellowish Green', effect: 's\'arrête et joue un son' },
+  191: { name: 'Jaune – Clé', lego: 'Flame Yellowish Orange', effect: 'réparation : s\'arrête et se balance d\'avant en arrière' },
+  321: { name: 'Bleu – Goutte d\'eau', lego: 'Dark Azur', effect: 'lavage : 5 va-et-vient puis repart' },
+  324: { name: 'Mauve – Étoile', lego: 'Medium Lavender', effect: 'joue l\'action choisie dans l\'appli LEGO DUPLO puis repart' },
+  353: { name: 'Corail – Maison', lego: 'Vibrant Coral', effect: 's\'arrête et joue un son' },
+  402: { name: 'Orange – Horloge', lego: 'Reddish Orange', effect: 's\'arrête et attend (feux rouges et son)' },
 };
 // Anciens noms automatiques : on les retire pour laisser place aux noms ci-dessus (les noms saisis à la main restent)
 const OLD_DEFAULTS = { t119: ['Vert-Arbre', 'Mauve étoile'], t353: ['Rose-Maison', 'Rose maison'], t324: ['Mauve-Etoile', 'Vert arbre'] };
@@ -709,7 +710,7 @@ function onTag(code, kind) {
   $('tagLast').textContent = label;
   const name = tagName(key), info = brickInfo(key);
   $('tagLastName').textContent = name ? '« ' + name + ' »' : '(code inconnu)';
-  $('tagEffect').textContent = info ? 'Réaction du train : ' + info.effect + '.' : '';
+  $('tagEffect').textContent = info ? 'Couleur LEGO : ' + info.lego + '. Réaction du train : ' + info.effect + '.' : '';
   $('cpTag').textContent = 'Dernière brique : ' + label + (name ? ' – ' + name : '');
   for (const el of [$('tagLast'), $('cpTag')]) { el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
   renderTags(key);
@@ -735,6 +736,7 @@ function renderTags(flashKey) {
     inp.onblur = () => { renderTags(); renderRules(); };
     inp.oninput = () => { const v = inp.value.trim(); if (v && v !== (brickInfo(k) || {}).name) tagNames[k] = v; else delete tagNames[k]; saveTagNames(); refreshCodeList(); };
     tdName.appendChild(inp);
+    if (brickInfo(k)) { const of = document.createElement('div'); of.className = 'small'; of.textContent = brickInfo(k).lego; tdName.appendChild(of); }
     const tdCount = document.createElement('td'); tdCount.textContent = s.count;
     const tdLast = document.createElement('td'); tdLast.textContent = new Date(s.last).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     tr.append(tdCode, tdName, tdCount, tdLast);
@@ -764,6 +766,11 @@ function knownCodes() {
   return [...codes].sort((a, b) => a - b);
 }
 function codeName(c) { return tagNames['t' + c] || tagNames['c' + c] || (tagSeen['c' + c] ? '' : tagName('t' + c)); }
+// Nom complet : « Rouge – Stop · Bright Red (21) »
+function codeLabel(c) {
+  const n = codeName(c), b = tagSeen['c' + c] ? undefined : BRICKS[c];
+  return n ? n + (b ? ' · ' + b.lego : '') + ' (' + c + ')' : 'Brique ' + c;
+}
 function refreshCodeList() {
   // Met à jour les menus déroulants sans perdre la sélection
   const sel = $('rfCode');
@@ -778,7 +785,7 @@ function fillCodeSelect(sel, value) {
   sel.appendChild(empty);
   codes.forEach(c => {
     const o = document.createElement('option');
-    o.value = c; o.textContent = codeName(c) ? codeName(c) + ' (' + c + ')' : 'Brique ' + c;
+    o.value = c; o.textContent = codeLabel(c);
     sel.appendChild(o);
   });
   sel.value = value === null || value === undefined ? '' : String(value);
@@ -802,7 +809,7 @@ function renderRules() {
     const row = document.createElement('div'); row.className = 'ruleRow';
     const what = document.createElement('button'); what.className = 'what';
     const b = document.createElement('b');
-    b.textContent = r.code === null || r.code === undefined ? 'Brique ?' : (codeName(r.code) ? codeName(r.code) + ' (' + r.code + ')' : 'Brique ' + r.code);
+    b.textContent = r.code === null || r.code === undefined ? 'Brique ?' : codeLabel(r.code);
     const sp = document.createElement('span'); sp.textContent = '→ ' + ruleText(r);
     what.append(b, sp);
     what.onclick = () => openRule(i);
@@ -912,7 +919,7 @@ renderRules();
 // Tableau des codes dans l'aide
 for (const [code, b] of Object.entries(BRICKS)) {
   const tr = document.createElement('tr');
-  for (const t of [code, b.name, b.effect]) { const td = document.createElement('td'); td.textContent = t; tr.appendChild(td); }
+  for (const t of [code, b.name, b.lego, b.effect]) { const td = document.createElement('td'); td.textContent = t; tr.appendChild(td); }
   $('brickTable').appendChild(tr);
 }
 

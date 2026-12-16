@@ -55,17 +55,17 @@ Le bouton PS ramène toujours à l'écran d'accueil de l'iPad ; il peut être d�
 
 Le code vient de la **couleur** de la brique, pas de son logo. Une brique imprimée en 3D de la bonne couleur donne donc le même code.
 
-| Code | Brique | Set d'origine | Ce que fait le train |
-| --- | --- | --- | --- |
-| 1 | Blanc – Ampoule | 10425 | Allume les phares, joue un son, pause de 3 s puis repart |
-| 21 | Rouge – Stop | 10426 | S'arrête (feux rouges), recule un peu, joue un son puis repart plus vite |
-| 37 | Vert – Éclair | 10428 | Recharge : pause de 3 s puis repart |
-| 119 | Vert citron – Arbre | 10427 | S'arrête et joue un son |
-| 191 | Jaune – Clé | 10428 | Réparation : s'arrête et se balance d'avant en arrière |
-| 321 | Bleu – Goutte d'eau | 10428 | Lavage : 5 va-et-vient puis repart |
-| 324 | Violet – Étoile | 10427, 10428 | Joue l'action choisie dans l'appli LEGO DUPLO puis repart |
-| 353 | Corail – Maison | 10427 | S'arrête et joue un son |
-| 402 | Orange – Horloge | 10428 | S'arrête et attend (feux rouges et son) |
+| Code | Brique | Couleur LEGO officielle | Set d'origine | Ce que fait le train |
+| --- | --- | --- | --- | --- |
+| 1 | Blanc – Ampoule | White | 10425 | Allume les phares, joue un son, pause de 3 s puis repart |
+| 21 | Rouge – Stop | Bright Red | 10426 | S'arrête (feux rouges), recule un peu, joue un son puis repart plus vite |
+| 37 | Vert – Éclair | Bright Green | 10428 | Recharge : pause de 3 s puis repart |
+| 119 | Vert citron – Arbre | Bright Yellowish Green | 10427 | S'arrête et joue un son |
+| 191 | Jaune – Clé | Flame Yellowish Orange | 10428 | Réparation : s'arrête et se balance d'avant en arrière |
+| 321 | Bleu – Goutte d'eau | Dark Azur | 10428 | Lavage : 5 va-et-vient puis repart |
+| 324 | Mauve – Étoile | Medium Lavender | 10427, 10428 | Joue l'action choisie dans l'appli LEGO DUPLO puis repart |
+| 353 | Corail – Maison | Vibrant Coral | 10427 | S'arrête et joue un son |
+| 402 | Orange – Horloge | Reddish Orange | 10428 | S'arrête et attend (feux rouges et son) |
 
 Codes et réactions relevés par [ha-duplo-train](https://github.com/KostaMadorsky/ha-duplo-train).
 
