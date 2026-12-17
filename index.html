@@ -2,7 +2,17 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<script>
+// Zoom bloqué sur iPad : double-tap sur un bouton et pincement
+let lastTouchEnd = 0;
+document.addEventListener('touchend', e => {
+  const b = e.target.closest && e.target.closest('button'), now = Date.now();
+  if (b && now - lastTouchEnd < 350) { e.preventDefault(); b.click(); }
+  lastTouchEnd = now;
+}, { passive: false });
+['gesturestart', 'gesturechange'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
+</script>
 <title>Train Duplo</title>
 <style>
   :root {
@@ -14,6 +24,7 @@
             --line: #3f3a36; --accent: #ff3b30; --warn: #fb923c; }
   }
   * { box-sizing: border-box; }
+  html, body, button, input, select, label { touch-action: manipulation; }   /* pas de zoom au double-tap */
   html, body { height: 100%; }
   body { margin: 0; background: var(--bg); color: var(--text);
          font: 15px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
